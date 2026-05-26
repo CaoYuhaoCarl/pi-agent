@@ -249,6 +249,7 @@ type ProjectState = {
 	messages: Map<string, ComsMessage>;
 	streams: Map<string, SseWriter>;
 	awaiters: Map<string, Set<Awaiter>>;
+	observers: Map<string, SseWriter>;
 };
 
 type ServerState = {
@@ -393,6 +394,7 @@ function getOrCreateProject(name: string): ProjectState {
 			messages: new Map(),
 			streams: new Map(),
 			awaiters: new Map(),
+			observers: new Map(),
 		};
 		state.projects.set(name, p);
 	}
@@ -465,6 +467,29 @@ function broadcast(
 			w.enqueue(sseFrame(event, data, id));
 		} catch {
 			// stream is dead; the abort handler will reap it
+		}
+	}
+	for (const [, w] of p.observers) {
+		const id = ++w.lastId;
+		try {
+			w.enqueue(sseFrame(event, data, id));
+		} catch {
+			// dead; observer abort handler will reap
+		}
+	}
+}
+
+function broadcastObservers(
+	p: ProjectState,
+	event: string,
+	data: unknown,
+): void {
+	for (const [, w] of p.observers) {
+		const id = ++w.lastId;
+		try {
+			w.enqueue(sseFrame(event, data, id));
+		} catch {
+			// dead; observer abort handler will reap
 		}
 	}
 }
@@ -738,6 +763,86 @@ function handleEvents(req: Request, url: URL): Response {
 	});
 }
 
+function handleObserve(req: Request, url: URL): Response {
+	const projectName = url.searchParams.get("project") ?? "default";
+	const p = getOrCreateProject(projectName);
+	const observerId = ulid();
+
+	const enc = new TextEncoder();
+	let writer: SseWriter | null = null;
+
+	const stream = new ReadableStream<Uint8Array>({
+		start(controller) {
+			let closed = false;
+			writer = {
+				session_id: observerId,
+				lastId: 0,
+				enqueue(frame: string) {
+					if (closed) return;
+					try {
+						controller.enqueue(enc.encode(frame));
+					} catch {
+						closed = true;
+					}
+				},
+				close() {
+					if (closed) return;
+					closed = true;
+					try {
+						controller.close();
+					} catch {
+						// already closed
+					}
+				},
+			};
+			p.observers.set(observerId, writer);
+
+			// hello
+			const hello = ++writer.lastId;
+			try {
+				controller.enqueue(enc.encode(sseFrame(
+					"hello",
+					{ server_time: nowIso(), server_id: state.server_id, observer_id: observerId },
+					hello,
+				)));
+			} catch { closed = true; }
+
+			// initial agent snapshot (includes explicit agents — viewer wants all)
+			const agents: AgentCard[] = [];
+			for (const a of p.agents.values()) agents.push(entryToCard(a));
+			const snap = ++writer.lastId;
+			try {
+				controller.enqueue(enc.encode(sseFrame(
+					"snapshot",
+					{ project: projectName, agents },
+					snap,
+				)));
+			} catch { closed = true; }
+
+			const onAbort = () => {
+				if (closed) return;
+				closed = true;
+				p.observers.delete(observerId);
+				try { controller.close(); } catch { /* noop */ }
+			};
+			try { req.signal.addEventListener("abort", onAbort); } catch { /* noop */ }
+		},
+		cancel() {
+			p.observers.delete(observerId);
+		},
+	});
+
+	return new Response(stream, {
+		status: 200,
+		headers: {
+			"content-type": "text/event-stream; charset=utf-8",
+			"cache-control": "no-cache, no-transform",
+			connection: "keep-alive",
+			"x-accel-buffering": "no",
+		},
+	});
+}
+
 async function handleHeartbeat(
 	req: Request,
 	sessionId: string,
@@ -953,6 +1058,18 @@ async function handleSendMessage(req: Request): Promise<Response> {
 		hops,
 		msg.status === "delivered",
 	);
+
+	broadcastObservers(p, "message", {
+		project: projectName,
+		msg_id: msg.msg_id,
+		sender: { session_id: sender.session_id, name: sender.name },
+		target: { session_id: target.session_id, name: target.name },
+		prompt: msg.prompt,
+		hops: msg.hops,
+		status: msg.status,
+		conversation_id: msg.conversation_id,
+		created_at: msg.created_at,
+	});
 
 	const resp: SendResponse = {
 		ok: true,
@@ -1178,6 +1295,19 @@ async function handleSubmitResponse(
 				: 0;
 	logResponse(responderName, senderName, msg.msg_id, isError, msg.error, responseSize);
 
+	broadcastObservers(project, "response", {
+		project: msg.project,
+		msg_id: msg.msg_id,
+		sender: { session_id: msg.sender_session, name: senderName },
+		responder: { session_id: body.responder_session, name: responderName },
+		response: msg.response,
+		error: msg.error,
+		status: msg.status,
+		hops: msg.hops,
+		conversation_id: msg.conversation_id,
+		completed_at: msg.completed_at,
+	});
+
 	return json({ ok: true });
 }
 
@@ -1254,6 +1384,11 @@ async function router(req: Request): Promise<Response> {
 	// 3. GET /v1/events
 	if (pathname === "/v1/events" && method === "GET") {
 		return handleEvents(req, url);
+	}
+
+	// 3b. GET /v1/observe — read-only firehose for visualization
+	if (pathname === "/v1/observe" && method === "GET") {
+		return handleObserve(req, url);
 	}
 
 	// 5. GET /v1/agents
@@ -1407,6 +1542,13 @@ function keepaliveTick(): void {
 				w.enqueue(frame);
 			} catch {
 				// dead; abort handler will reap
+			}
+		}
+		for (const [, w] of p.observers) {
+			try {
+				w.enqueue(frame);
+			} catch {
+				// dead; observer abort handler will reap
 			}
 		}
 	}

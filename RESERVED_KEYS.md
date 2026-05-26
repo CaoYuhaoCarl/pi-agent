@@ -37,6 +37,7 @@ Extensions **can** override these (Pi will warn but allow it).
 | `ctrl+u` | deleteToLineStart |
 | `ctrl+v` | pasteImage |
 | `ctrl+w` | deleteWordBackward |
+| `ctrl+x` | clearAll models in scoped models selector |
 | `ctrl+y` | yank |
 | `ctrl+]` | jumpForward |
 | `ctrl+-` | undo |
@@ -63,7 +64,6 @@ These `ctrl+letter` combos are **free** and work in all terminals:
 
 | Key | Notes |
 |-----|-------|
-| `ctrl+x` | Safe |
 | `ctrl+q` | May be intercepted by terminal (XON/XOFF flow control) |
 | `ctrl+h` | Alias for backspace in some terminals — use with caution |
 

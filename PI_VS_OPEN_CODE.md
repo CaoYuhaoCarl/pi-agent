@@ -136,7 +136,7 @@ The primary agent becomes a pure dispatcher — it reads your prompt, picks a sp
 **Could OpenCode do this?** OpenCode has custom agents, but the dispatcher pattern with a grid dashboard UI and real-time status widgets isn't possible through plugins.
 
 ### 5. Theme Cycler (Full TUI Theming)
-Ctrl+X/Ctrl+Q keyboard shortcuts cycle through custom themes. `/theme` command opens a selector. Hot-reload with 51 color tokens.
+Ctrl+Shift+X/Ctrl+Q keyboard shortcuts cycle through custom themes. `/theme` command opens a selector. Hot-reload with 51 color tokens.
 
 **Could OpenCode do this?** OpenCode has themes via `tui.json`, but no keyboard shortcuts for cycling and no extension-level theme registration.
 

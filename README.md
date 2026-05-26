@@ -94,7 +94,7 @@ bun install
 | **coms**                | `extensions/coms.ts`                | Peer-to-peer messaging between Pi agents on the **same machine** over Unix sockets / named pipes. Tools: `coms_list`, `coms_send`, `coms_get`, `coms_await` |
 | **coms-net**            | `extensions/coms-net.ts`            | Networked Pi-to-Pi via a shared HTTP/SSE hub (`scripts/coms-net-server.ts`). Works across machines on a LAN or behind a remote URL. Tools: `coms_net_*`     |
 | **session-replay**      | `extensions/session-replay.ts`      | Scrollable timeline overlay of session history - showcasing customizable dialog UI                                                                         |
-| **theme-cycler**        | `extensions/theme-cycler.ts`        | Keyboard shortcuts (Ctrl+X/Ctrl+Q) and `/theme` command to cycle/switch between custom themes                                                              |
+| **theme-cycler**        | `extensions/theme-cycler.ts`        | Keyboard shortcuts (Ctrl+Shift+X/Ctrl+Q) and `/theme` command to cycle/switch between custom themes                                                        |
 
 ---
 
@@ -148,10 +148,14 @@ just all                    # Open every extension in its own terminal window
 # Pi-to-Pi communication (see section below)
 just local-coms             # Same-machine peer-to-peer over Unix sockets
 just coms-net-server        # Start a local coms-net HTTP/SSE hub (127.0.0.1)
+just coms-net-viewer        # Read-only browser visualizer (http://127.0.0.1:53999)
 just coms-net-server-lan    # Start a LAN-visible hub (requires PI_COMS_NET_AUTH_TOKEN)
 just coms                   # Pi client for the coms-net hub
 just coms1                  # …same, pinned to gpt-5.5
 just coms2                  # …same, pinned to claude-opus-4-7
+just coms3                  # …same, pinned to deepseek/deepseek-v4-pro
+just coms4                  # …same, pinned to z-ai/glm-5.1
+just coms5                  # …same, pinned to MiniMax-M2.7
 ```
 
 The `open` recipe allows you to spin up a new terminal window with any combination of stacked extensions (omit `.ts`):
@@ -288,19 +292,23 @@ Each agent shows a live pool widget of the others. From either side, the agent c
 `coms-net` is the same idea over HTTP/SSE. Now `planner` can live on your laptop and `coder` can live on a Mac Mini, an EU production box, or a remote VM — they meet through a shared hub. The agent on the sensitive side stays on the sensitive side; only the messages cross the wire. Same four tools, just `coms_net_*`-prefixed.
 
 ```bash
-# Terminal 1 — hub
-just coms-net-server                # binds 127.0.0.1, OS-claimed port
-# or
+# Terminal A — hub
+just coms-net-server
+
+# Terminal B — read-only browser visualizer
+just coms-net-viewer
+# then open http://127.0.0.1:53999
+
+# Terminal C / D / E — clients (auto-discover server.json)
+just coms1 --name researcher --color "#36F9F6"
+just coms3 --name analyst   --color "#FF7EDB"
+just coms5 --name critic    --color "#FEDE5D"
+
+# LAN-visible hub variant:
 just coms-net-server-lan            # binds 0.0.0.0 — requires PI_COMS_NET_AUTH_TOKEN
-
-# Terminal 2 & 3 — clients (auto-discover server.json)
-just coms  --name dev
-just coms2 --name prod              # …pinned to claude-opus-4-7
-
-# Or different models per seat: coms1=gpt-5.5, coms2=opus-4-7, coms3=deepseek, coms4=glm
-just coms1 --name researcher
-just coms3 --name verifier
 ```
+
+The viewer reads `~/.pi/coms-net/projects/<project>/server.json` and `server.secret.json`, so start the hub first. The preset client recipes give each seat a different model: `coms1` = `gpt-5.5`, `coms2` = `claude-opus-4-7`, `coms3` = `deepseek/deepseek-v4-pro`, `coms4` = `glm-5.1`, and `coms5` = `MiniMax-M2.7`.
 
 For remote / cross-LAN: set `PI_COMS_NET_SERVER_URL` and `PI_COMS_NET_AUTH_TOKEN` in `.env` (template in `.env.sample`). Front the hub with TLS for anything beyond a trusted LAN.
 

@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>coms-net viewer</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --fg: #e6edf3;
+    --dim: #8b949e;
+    --accent: #58a6ff;
+    --good: #3fb950;
+    --bad: #f85149;
+    --warn: #d29922;
+    --hub: #6e7681;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dim); }
+  header .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  header .dot.on { background: var(--good); }
+  header .stat { color: var(--dim); font-size: 12px; }
+  header .stat b { color: var(--fg); font-weight: 600; }
+  main { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 460px; min-height: 0; }
+  #topology {
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(ellipse at center, #11161d 0%, #0d1117 70%);
+  }
+  #topology svg { width: 100%; height: 100%; display: block; }
+  #feed {
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #feed-header {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #feed-header .tab-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    border-radius: 4px;
+    padding: 3px 9px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  #feed-header .tab-btn:hover { color: var(--fg); border-color: var(--dim); }
+  #feed-header .tab-btn.active { color: var(--fg); border-color: var(--fg); background: #21262d; }
+  #feed-header .tab-btn .swatch { width: 8px; height: 8px; border-radius: 2px; background: #888; }
+  #feed-header .tab-btn .tab-count { font-size: 9px; color: var(--dim); margin-left: 2px; }
+  #feed-header .spacer { flex: 1 1 auto; }
+  #feed-header .icon-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #feed-header .icon-btn:hover { color: var(--fg); border-color: var(--dim); }
+  #feed-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 6px;
+  }
+  .event {
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0d1117;
+    font-size: 12px;
+  }
+  .event.message { border-left: 3px solid var(--accent); }
+  .event.response { border-left: 3px solid var(--good); }
+  .event.error { border-left: 3px solid var(--bad); }
+  .event.join { border-left: 3px solid var(--warn); }
+  .event.system { border-left: 3px solid var(--hub); }
+  .event-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+  .event-time { color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .event-arrow { color: var(--dim); font-size: 11px; }
+  .agent-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 3px; background: #21262d; font-weight: 500; }
+  .agent-chip .swatch { width: 8px; height: 8px; border-radius: 2px; background: #888; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; background: #21262d; color: var(--dim); }
+  .badge.hops { background: #1f4068; color: #79c0ff; }
+  .badge.err { background: #5a1d1d; color: #ffa198; }
+  .msg-id { color: var(--dim); font-family: "SF Mono", Menlo, monospace; font-size: 10px; }
+  .event-body { color: var(--fg); white-space: pre-wrap; word-break: break-word; max-height: 80px; overflow: hidden; position: relative; }
+  .event-body.expanded { max-height: none; }
+  .event-body.truncated::after {
+    content: "";
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, #0d1117);
+    pointer-events: none;
+  }
+  .event-toggle { color: var(--accent); font-size: 11px; cursor: pointer; margin-top: 2px; }
+  /* topology */
+  .node-circle { stroke-width: 2; cursor: default; }
+  .node-label { font-size: 12px; font-weight: 500; pointer-events: none; }
+  .node-sub { font-size: 10px; pointer-events: none; }
+  .link-line { stroke: #30363d; stroke-width: 1; stroke-dasharray: 3 3; }
+  .pulse {
+    animation: pulse 0.8s ease-out forwards;
+  }
+  @keyframes pulse {
+    0% { r: 4; opacity: 1; }
+    100% { r: 14; opacity: 0; }
+  }
+  .empty { color: var(--dim); padding: 16px; text-align: center; font-size: 12px; }
+  /* chat-bubble transcript */
+  .chat-row { display: flex; margin: 6px 4px; gap: 6px; align-items: flex-end; }
+  .chat-row.out { justify-content: flex-end; }
+  .chat-bubble {
+    max-width: 78%;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border: 1px solid var(--border);
+    background: #0d1117;
+    position: relative;
+  }
+  .chat-row.in .chat-bubble { border-bottom-left-radius: 2px; }
+  .chat-row.out .chat-bubble { border-bottom-right-radius: 2px; }
+  .chat-bubble.response { background: #0e1a0e; }
+  .chat-bubble.error { background: #1a0e0e; border-color: var(--bad); }
+  .chat-meta {
+    font-size: 9px;
+    color: var(--dim);
+    margin-bottom: 3px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .chat-meta .who { font-weight: 600; }
+  .chat-row.out .chat-meta { justify-content: flex-end; }
+  .chat-text.truncated { max-height: 120px; overflow: hidden; position: relative; }
+  .chat-text.truncated::after {
+    content: "";
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, #0d1117);
+    pointer-events: none;
+  }
+  .chat-row.out .chat-bubble.response { background: #0e1a0e; }
+  .chat-toggle { color: var(--accent); font-size: 10px; cursor: pointer; margin-top: 2px; }
+  .agent-pill {
+    width: 14px; height: 14px; border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.15);
+    display: inline-block;
+  }
+  /* live in-flight strip */
+  #live-strip {
+    flex: 0 0 auto;
+    padding: 8px 8px 4px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #181d24, #161b22);
+    max-height: 42vh;
+    overflow-y: auto;
+  }
+  #live-strip.empty { display: none; }
+  .live-head {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 10px; letter-spacing: 0.6px; text-transform: uppercase;
+    color: var(--dim); margin-bottom: 6px;
+  }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--bad);
+    box-shadow: 0 0 6px var(--bad);
+    animation: live-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes live-pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.7); }
+  }
+  .live-card {
+    --accent: #58a6ff;
+    --accent-from: var(--accent);
+    --accent-to: var(--accent);
+    position: relative;
+    padding: 8px 14px 8px 14px;
+    border-radius: 6px;
+    background:
+      linear-gradient(90deg,
+        color-mix(in srgb, var(--accent-from) 22%, #0d1117) 0%,
+        color-mix(in srgb, var(--accent-from) 6%, #0d1117) 30%,
+        color-mix(in srgb, var(--accent-to)   6%, #0d1117) 70%,
+        color-mix(in srgb, var(--accent-to)   22%, #0d1117) 100%);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    overflow: hidden;
+    animation: live-card-pulse 1.6s ease-in-out infinite;
+  }
+  .live-card::before {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--accent-from);
+    box-shadow: 0 0 10px var(--accent-from);
+  }
+  .live-card::after {
+    content: "";
+    position: absolute; right: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--accent-to);
+    box-shadow: 0 0 10px var(--accent-to);
+  }
+  @keyframes live-card-pulse {
+    0%,100% { box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent-from) 24%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--accent-to)   24%, transparent); }
+    60%     { box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--accent-from) 0%, transparent),
+      0 0 0 4px color-mix(in srgb, var(--accent-to)   0%, transparent); }
+  }
+  .live-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 11px; margin-bottom: 4px;
+  }
+  .live-from, .live-to { font-weight: 700; }
+  .live-from { color: color-mix(in srgb, var(--accent-from) 70%, #ffffff); text-shadow: 0 0 6px color-mix(in srgb, var(--accent-from) 50%, transparent); }
+  .live-to   { color: color-mix(in srgb, var(--accent-to)   70%, #ffffff); text-shadow: 0 0 6px color-mix(in srgb, var(--accent-to)   50%, transparent); }
+  .live-arrow { color: var(--dim); }
+  .live-elapsed {
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+    font-size: 10px;
+  }
+  .live-prompt {
+    font-size: 12px; color: var(--fg);
+    white-space: pre-wrap; word-break: break-word;
+    max-height: 64px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent);
+    mask-image: linear-gradient(to bottom, black 70%, transparent);
+  }
+  .live-card.done {
+    animation: live-done 0.7s ease-out forwards;
+    border-color: var(--good);
+  }
+  .live-card.done::before { background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .live-card.done::after  { background: var(--good); box-shadow: 0 0 10px var(--good); }
+  @keyframes live-done {
+    0%   { background: color-mix(in srgb, var(--good) 25%, #0d1117); transform: translateY(0); opacity: 1; }
+    65%  { background: color-mix(in srgb, var(--good) 18%, #0d1117); transform: translateY(0); opacity: 1; }
+    100% { background: color-mix(in srgb, var(--good) 0%, #0d1117); transform: translateY(-6px); opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-width: 0; }
+  }
+  /* active topology link */
+  .link-line.active {
+    stroke-width: 2.2;
+    stroke-dasharray: 8 6;
+    animation: line-flow 1.3s linear infinite;
+    opacity: 0.95;
+  }
+  @keyframes line-flow {
+    from { stroke-dashoffset: 0; }
+    to   { stroke-dashoffset: -14; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>coms-net viewer</h1>
+    <div class="status">
+      <span class="dot" id="conn-dot"></span>
+      <span id="conn-text">connecting…</span>
+    </div>
+    <div class="stat">agents <b id="stat-agents">0</b></div>
+    <div class="stat">messages <b id="stat-msgs">0</b></div>
+    <div class="stat">responses <b id="stat-resps">0</b></div>
+    <div class="stat" style="margin-left:auto">project <b id="stat-project">default</b></div>
+  </header>
+  <main>
+    <div id="topology"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <aside id="feed">
+      <div id="live-strip" class="empty"></div>
+      <div id="feed-header"></div>
+      <div id="feed-list"><div class="empty">waiting for events…</div></div>
+    </aside>
+  </main>
+
+<script>
+const svgNs = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("svg");
+const feedList = document.getElementById("feed-list");
+const tabsBar = document.getElementById("feed-header");
+const connDot = document.getElementById("conn-dot");
+const connText = document.getElementById("conn-text");
+const statAgents = document.getElementById("stat-agents");
+const statMsgs = document.getElementById("stat-msgs");
+const statResps = document.getElementById("stat-resps");
+const statProject = document.getElementById("stat-project");
+
+const agents = new Map(); // session_id -> {name, color, model, status, queue_depth, context_used_pct}
+const positions = new Map(); // session_id -> {x, y}
+const inFlight = new Map(); // msg_id -> { senderSid, targetSid, senderName, targetName, color, colorTo, hops, prompt, sentAt }
+let messageCount = 0;
+let responseCount = 0;
+let topologyDirty = true;
+
+function colorFor(a) {
+  return a && a.color && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : "#888888";
+}
+
+function isAgentActive(sid) {
+  for (const m of inFlight.values()) {
+    if (m.senderSid === sid || m.targetSid === sid) return true;
+  }
+  return false;
+}
+
+// for a given agent, pick the most-recent in-flight message it's involved in,
+// and use that message's sender color to tint the link line.
+function activeColorFor(sid) {
+  let pick = null;
+  for (const m of inFlight.values()) {
+    if (m.senderSid === sid || m.targetSid === sid) {
+      if (!pick || m.sentAt > pick.sentAt) pick = m;
+    }
+  }
+  return pick ? pick.color : null;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+function renderLive() {
+  const strip = document.getElementById("live-strip");
+  if (!strip) return;
+  if (inFlight.size === 0) {
+    strip.classList.add("empty");
+    strip.innerHTML = "";
+    return;
+  }
+  strip.classList.remove("empty");
+  // preserve any .done cards mid-animation
+  const doneCards = [...strip.querySelectorAll(".live-card.done")];
+
+  const newCards = [];
+  for (const [msgId, m] of inFlight) {
+    const existing = strip.querySelector(`.live-card[data-mid="${CSS.escape(msgId)}"]`);
+    if (existing && !existing.classList.contains("done")) {
+      newCards.push(existing);
+    } else {
+      newCards.push(buildLiveCard(msgId, m));
+    }
+  }
+
+  strip.innerHTML = "";
+  const head = el("div", { class: "live-head" });
+  head.appendChild(el("span", { class: "live-dot" }));
+  head.appendChild(el("span", { class: "live-label", text: "LIVE · " + inFlight.size }));
+  strip.appendChild(head);
+  for (const c of newCards) strip.appendChild(c);
+  for (const c of doneCards) strip.appendChild(c);
+}
+
+function buildLiveCard(msgId, m) {
+  const card = el("div", { class: "live-card" });
+  card.dataset.mid = msgId;
+  card.style.setProperty("--accent", m.color);
+  card.style.setProperty("--accent-from", m.color);
+  card.style.setProperty("--accent-to", m.colorTo || m.color);
+
+  const row = el("div", { class: "live-row" });
+  row.appendChild(el("span", { class: "live-from", text: m.senderName }));
+  row.appendChild(el("span", { class: "live-arrow", text: "→" }));
+  row.appendChild(el("span", { class: "live-to", text: m.targetName }));
+  row.appendChild(el("span", { class: "badge hops", text: "hops=" + (m.hops ?? 0) }));
+  const elapsed = el("span", { class: "live-elapsed", text: "⏱ 0.0s" });
+  elapsed.dataset.sent = String(m.sentAt);
+  row.appendChild(elapsed);
+  card.appendChild(row);
+
+  const prompt = el("div", { class: "live-prompt" });
+  prompt.textContent = m.prompt || "";
+  card.appendChild(prompt);
+  return card;
+}
+
+function finishLive(msgId) {
+  const strip = document.getElementById("live-strip");
+  if (!strip) return;
+  const card = strip.querySelector(`.live-card[data-mid="${CSS.escape(msgId)}"]`);
+  if (!card) return;
+  card.classList.add("done");
+  const cleanup = () => {
+    card.remove();
+    if (strip.querySelectorAll(".live-card").length === 0) {
+      strip.classList.add("empty");
+      strip.innerHTML = "";
+    }
+  };
+  card.addEventListener("animationend", cleanup, { once: true });
+  // safety net in case animationend doesn't fire
+  setTimeout(cleanup, 1200);
+}
+
+setInterval(() => {
+  const now = Date.now();
+  document.querySelectorAll(".live-elapsed").forEach(span => {
+    const sent = Number(span.dataset.sent || 0);
+    if (!sent) return;
+    const dt = Math.max(0, (now - sent) / 1000);
+    span.textContent = "⏱ " + dt.toFixed(1) + "s";
+  });
+}, 250);
+
+function laidOut() {
+  const w = svg.clientWidth || 800;
+  const h = svg.clientHeight || 600;
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.min(w, h) * 0.32;
+  const list = [...agents.values()].sort((a,b) => a.name.localeCompare(b.name));
+  positions.clear();
+  positions.set("__hub__", { x: cx, y: cy });
+  const n = list.length;
+  if (n === 0) return { w, h, cx, cy, list };
+  for (let i = 0; i < n; i++) {
+    const angle = (-Math.PI / 2) + (2 * Math.PI * i / n);
+    positions.set(list[i].session_id, {
+      x: cx + radius * Math.cos(angle),
+      y: cy + radius * Math.sin(angle),
+    });
+  }
+  return { w, h, cx, cy, list };
+}
+
+function renderTopology() {
+  topologyDirty = false;
+  const { w, h, cx, cy, list } = laidOut();
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = "";
+
+  const linkLayer = document.createElementNS(svgNs, "g");
+  linkLayer.setAttribute("id", "link-layer");
+  svg.appendChild(linkLayer);
+
+  const animLayer = document.createElementNS(svgNs, "g");
+  animLayer.setAttribute("id", "anim-layer");
+  svg.appendChild(animLayer);
+
+  const nodeLayer = document.createElementNS(svgNs, "g");
+  nodeLayer.setAttribute("id", "node-layer");
+  svg.appendChild(nodeLayer);
+
+  // links hub <-> each agent (active style if any in-flight msg involves them)
+  for (const a of list) {
+    const p = positions.get(a.session_id);
+    const active = isAgentActive(a.session_id);
+    const line = document.createElementNS(svgNs, "line");
+    line.setAttribute("x1", cx);
+    line.setAttribute("y1", cy);
+    line.setAttribute("x2", p.x);
+    line.setAttribute("y2", p.y);
+    line.setAttribute("data-sid", a.session_id);
+    line.setAttribute("class", "link-line" + (active ? " active" : ""));
+    if (active) {
+      const color = activeColorFor(a.session_id) || "#58a6ff";
+      line.setAttribute("stroke", color);
+    }
+    linkLayer.appendChild(line);
+  }
+
+  // hub
+  const hub = document.createElementNS(svgNs, "g");
+  const hubC = document.createElementNS(svgNs, "circle");
+  hubC.setAttribute("cx", cx); hubC.setAttribute("cy", cy);
+  hubC.setAttribute("r", 22);
+  hubC.setAttribute("class", "node-circle");
+  hubC.setAttribute("fill", "#161b22");
+  hubC.setAttribute("stroke", "#6e7681");
+  hub.appendChild(hubC);
+  const hubLbl = document.createElementNS(svgNs, "text");
+  hubLbl.setAttribute("x", cx); hubLbl.setAttribute("y", cy + 4);
+  hubLbl.setAttribute("class", "node-label");
+  hubLbl.setAttribute("text-anchor", "middle");
+  hubLbl.setAttribute("fill", "#8b949e");
+  hubLbl.textContent = "hub";
+  hub.appendChild(hubLbl);
+  nodeLayer.appendChild(hub);
+
+  // agents
+  for (const a of list) {
+    const p = positions.get(a.session_id);
+    const c = colorFor(a);
+    const g = document.createElementNS(svgNs, "g");
+    g.setAttribute("data-sid", a.session_id);
+
+    const circle = document.createElementNS(svgNs, "circle");
+    circle.setAttribute("cx", p.x); circle.setAttribute("cy", p.y);
+    circle.setAttribute("r", 26);
+    circle.setAttribute("class", "node-circle");
+    circle.setAttribute("fill", "#0d1117");
+    circle.setAttribute("stroke", c);
+    if (a.status === "offline" || a.status === "stale") circle.setAttribute("opacity", "0.45");
+    g.appendChild(circle);
+
+    const ring = document.createElementNS(svgNs, "circle");
+    ring.setAttribute("cx", p.x); ring.setAttribute("cy", p.y);
+    ring.setAttribute("r", 32);
+    ring.setAttribute("fill", "none");
+    ring.setAttribute("stroke", c);
+    ring.setAttribute("stroke-width", "1");
+    ring.setAttribute("opacity", "0.25");
+    g.appendChild(ring);
+
+    const lbl = document.createElementNS(svgNs, "text");
+    lbl.setAttribute("x", p.x); lbl.setAttribute("y", p.y + 4);
+    lbl.setAttribute("class", "node-label");
+    lbl.setAttribute("text-anchor", "middle");
+    lbl.setAttribute("fill", "#e6edf3");
+    lbl.textContent = a.name;
+    g.appendChild(lbl);
+
+    const sub = document.createElementNS(svgNs, "text");
+    sub.setAttribute("x", p.x); sub.setAttribute("y", p.y + 48);
+    sub.setAttribute("class", "node-sub");
+    sub.setAttribute("text-anchor", "middle");
+    sub.setAttribute("fill", "#8b949e");
+    sub.textContent = (a.model || "").slice(0, 28);
+    g.appendChild(sub);
+
+    nodeLayer.appendChild(g);
+  }
+}
+
+function ensureTopology() {
+  if (topologyDirty) renderTopology();
+}
+
+// Mutate existing link lines' active state without rebuilding the SVG,
+// so in-flight animation dots in #anim-layer keep flying.
+function updateActiveLines() {
+  const linkLayer = document.getElementById("link-layer");
+  if (!linkLayer) return;
+  for (const line of linkLayer.children) {
+    const sid = line.getAttribute("data-sid");
+    if (!sid) continue;
+    if (isAgentActive(sid)) {
+      line.classList.add("active");
+      const color = activeColorFor(sid) || "#58a6ff";
+      line.setAttribute("stroke", color);
+    } else {
+      line.classList.remove("active");
+      line.removeAttribute("stroke");
+    }
+  }
+}
+
+function animateMessage(senderSid, targetSid, hops, color) {
+  ensureTopology();
+  const anim = document.getElementById("anim-layer");
+  if (!anim) return;
+  const from = positions.get(senderSid);
+  const hub = positions.get("__hub__");
+  const to = positions.get(targetSid);
+  if (!from || !hub || !to) return;
+
+  const dot = document.createElementNS(svgNs, "circle");
+  dot.setAttribute("r", "5");
+  dot.setAttribute("fill", color);
+  dot.setAttribute("filter", "drop-shadow(0 0 4px " + color + ")");
+  dot.setAttribute("cx", from.x);
+  dot.setAttribute("cy", from.y);
+  anim.appendChild(dot);
+
+  const hopsLbl = hops > 0 ? document.createElementNS(svgNs, "text") : null;
+  if (hopsLbl) {
+    hopsLbl.setAttribute("font-size", "10");
+    hopsLbl.setAttribute("fill", "#79c0ff");
+    hopsLbl.setAttribute("text-anchor", "middle");
+    hopsLbl.textContent = "h" + hops;
+    anim.appendChild(hopsLbl);
+  }
+
+  const t0 = performance.now();
+  const dur1 = 600;
+  const dur2 = 600;
+  function frame(now) {
+    const t = now - t0;
+    let x, y;
+    if (t < dur1) {
+      const k = t / dur1;
+      x = from.x + (hub.x - from.x) * k;
+      y = from.y + (hub.y - from.y) * k;
+    } else if (t < dur1 + dur2) {
+      const k = (t - dur1) / dur2;
+      x = hub.x + (to.x - hub.x) * k;
+      y = hub.y + (to.y - hub.y) * k;
+    } else {
+      // burst at target
+      const burst = document.createElementNS(svgNs, "circle");
+      burst.setAttribute("cx", to.x);
+      burst.setAttribute("cy", to.y);
+      burst.setAttribute("r", "4");
+      burst.setAttribute("fill", "none");
+      burst.setAttribute("stroke", color);
+      burst.setAttribute("stroke-width", "2");
+      burst.setAttribute("class", "pulse");
+      anim.appendChild(burst);
+      setTimeout(() => burst.remove(), 1000);
+      dot.remove();
+      if (hopsLbl) hopsLbl.remove();
+      return;
+    }
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", y);
+    if (hopsLbl) { hopsLbl.setAttribute("x", x); hopsLbl.setAttribute("y", y - 10); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ─── Event feed ───────────────────────────────────────────────────────────
+
+function el(tag, attrs, children) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    if (k === "class") e.className = attrs[k];
+    else if (k === "text") e.textContent = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  }
+  if (children) for (const c of children) if (c) e.appendChild(c);
+  return e;
+}
+
+function agentChip(name, color) {
+  const c = (color && /^#[0-9a-f]{6}$/i.test(color)) ? color : "#888";
+  const span = el("span", { class: "agent-chip" });
+  span.appendChild(el("span", { class: "swatch" })).style.background = c;
+  span.appendChild(document.createTextNode(name));
+  return span;
+}
+
+function shortMid(id) {
+  if (!id) return "";
+  if (id.length <= 10) return id;
+  return id.slice(0, 4) + "…" + id.slice(-4);
+}
+
+// ─── Event storage (for tabs / filtering) ─────────────────────────────
+
+const allEvents = []; // entries pushed in chronological order
+const MAX_STORED = 500;
+
+// activeTab is either "__all__" or an agent session_id
+let activeTab = "__all__";
+
+function recordEvent(rec) {
+  allEvents.push(rec);
+  if (allEvents.length > MAX_STORED) allEvents.shift();
+}
+
+// returns true if the event involves the given agent session_id
+function eventInvolves(rec, sid) {
+  if (rec.kind === "message" || rec.kind === "response" || rec.kind === "error") {
+    return rec.senderSid === sid || rec.targetSid === sid;
+  }
+  if (rec.kind === "join") {
+    return rec.subjectSid === sid;
+  }
+  return false;
+}
+
+function renderFeed() {
+  feedList.innerHTML = "";
+  let items;
+  if (activeTab === "__all__") {
+    items = allEvents.slice().reverse();
+    renderGlobalList(items);
+  } else {
+    items = allEvents.filter(r => eventInvolves(r, activeTab));
+    renderAgentChat(items, activeTab);
+  }
+}
+
+function renderGlobalList(items) {
+  if (items.length === 0) {
+    feedList.appendChild(el("div", { class: "empty", text: "waiting for events…" }));
+    return;
+  }
+  for (const rec of items) feedList.appendChild(buildGlobalCard(rec));
+}
+
+function buildGlobalCard(rec) {
+  const card = el("div", { class: "event " + rec.kind });
+  const head = el("div", { class: "event-head" });
+  for (const c of rec.headBuilders()) head.appendChild(c);
+  card.appendChild(head);
+  if (rec.body && rec.body.length > 0) {
+    const body = el("div", { class: "event-body" });
+    body.textContent = rec.body;
+    card.appendChild(body);
+    queueMicrotask(() => {
+      if (body.scrollHeight > body.clientHeight + 1) {
+        body.classList.add("truncated");
+        const toggle = el("div", { class: "event-toggle", text: "expand" });
+        toggle.onclick = () => {
+          if (body.classList.contains("expanded")) {
+            body.classList.remove("expanded");
+            body.classList.add("truncated");
+            toggle.textContent = "expand";
+          } else {
+            body.classList.add("expanded");
+            body.classList.remove("truncated");
+            toggle.textContent = "collapse";
+          }
+        };
+        card.appendChild(toggle);
+      }
+    });
+  }
+  return card;
+}
+
+function renderAgentChat(items, sid) {
+  if (items.length === 0) {
+    const a = agents.get(sid);
+    feedList.appendChild(el("div", { class: "empty", text: a ? `no traffic yet for ${a.name}` : "(unknown agent)" }));
+    return;
+  }
+  for (const rec of items) {
+    const bubble = buildChatBubble(rec, sid);
+    if (bubble) feedList.appendChild(bubble);
+  }
+  // scroll to latest at bottom
+  feedList.scrollTop = feedList.scrollHeight;
+}
+
+function buildChatBubble(rec, focusSid) {
+  if (rec.kind !== "message" && rec.kind !== "response" && rec.kind !== "error") return null;
+  // direction relative to the focus agent
+  let isOut, counterpart, label;
+  if (rec.kind === "message") {
+    if (rec.senderSid === focusSid) {
+      isOut = true;
+      counterpart = agents.get(rec.targetSid) || { name: rec.targetName, color: "#888" };
+      label = "→ " + counterpart.name;
+    } else {
+      isOut = false;
+      counterpart = agents.get(rec.senderSid) || { name: rec.senderName, color: "#888" };
+      label = counterpart.name + " →";
+    }
+  } else {
+    // response: responder posts back to original sender
+    // rec.responderSid → rec.senderSid (the original send target). We treat the responder as "sender of bubble".
+    // For chat-bubble framing relative to focusSid:
+    if (rec.senderSid === focusSid) {
+      // focus is the "responder" of this response — they wrote it
+      isOut = true;
+      counterpart = agents.get(rec.targetSid) || { name: rec.targetName, color: "#888" };
+      label = "↩ to " + counterpart.name;
+    } else {
+      isOut = false;
+      counterpart = agents.get(rec.senderSid) || { name: rec.senderName, color: "#888" };
+      label = counterpart.name + " ↩";
+    }
+  }
+  const row = el("div", { class: "chat-row " + (isOut ? "out" : "in") });
+
+  if (!isOut) {
+    // small avatar pill for counterpart on the left
+    const pill = el("span", { class: "agent-pill" });
+    pill.style.background = colorFor(counterpart);
+    row.appendChild(pill);
+  }
+
+  const wrap = el("div");
+  const meta = el("div", { class: "chat-meta" });
+  meta.appendChild(el("span", { class: "who", text: label }));
+  if (rec.hops !== undefined && rec.hops !== null) {
+    meta.appendChild(el("span", { text: "hops=" + rec.hops }));
+  }
+  meta.appendChild(el("span", { text: fmtTime(rec.ts) }));
+  meta.appendChild(el("span", { class: "msg-id", text: shortMid(rec.msg_id) }));
+  wrap.appendChild(meta);
+
+  const bubbleCls = "chat-bubble " + (rec.kind === "error" ? "error" : (rec.kind === "response" ? "response" : ""));
+  const bubble = el("div", { class: bubbleCls.trim() });
+  // outbound bubbles use the focus agent's color as left-border; inbound use counterpart's
+  const accent = isOut ? colorFor(agents.get(focusSid)) : colorFor(counterpart);
+  bubble.style.borderLeft = isOut ? "" : `3px solid ${accent}`;
+  bubble.style.borderRight = isOut ? `3px solid ${accent}` : "";
+
+  const text = el("div", { class: "chat-text" });
+  text.textContent = rec.body || "(empty)";
+  bubble.appendChild(text);
+  wrap.appendChild(bubble);
+
+  queueMicrotask(() => {
+    if (text.scrollHeight > 120) {
+      text.classList.add("truncated");
+      const toggle = el("div", { class: "chat-toggle", text: "expand" });
+      toggle.onclick = () => {
+        if (text.classList.contains("truncated")) {
+          text.classList.remove("truncated");
+          text.style.maxHeight = "none";
+          toggle.textContent = "collapse";
+        } else {
+          text.classList.add("truncated");
+          text.style.maxHeight = "";
+          toggle.textContent = "expand";
+        }
+      };
+      wrap.appendChild(toggle);
+    }
+  });
+
+  row.appendChild(wrap);
+
+  if (isOut) {
+    const pill = el("span", { class: "agent-pill" });
+    pill.style.background = colorFor(agents.get(focusSid));
+    row.appendChild(pill);
+  }
+  return row;
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────────────
+
+function countForTab(sid) {
+  if (sid === "__all__") return allEvents.length;
+  let n = 0;
+  for (const r of allEvents) if (eventInvolves(r, sid)) n++;
+  return n;
+}
+
+function renderTabs() {
+  tabsBar.innerHTML = "";
+  const mkTab = (key, label, color, count) => {
+    const btn = el("button", { class: "tab-btn" + (activeTab === key ? " active" : "") });
+    if (color) {
+      const sw = el("span", { class: "swatch" });
+      sw.style.background = color;
+      btn.appendChild(sw);
+    }
+    btn.appendChild(document.createTextNode(label));
+    btn.appendChild(el("span", { class: "tab-count", text: "(" + count + ")" }));
+    btn.onclick = () => { activeTab = key; renderTabs(); renderFeed(); };
+    return btn;
+  };
+  tabsBar.appendChild(mkTab("__all__", "全部", null, countForTab("__all__")));
+  const list = [...agents.values()].sort((a,b) => a.name.localeCompare(b.name));
+  for (const a of list) {
+    tabsBar.appendChild(mkTab(a.session_id, a.name, colorFor(a), countForTab(a.session_id)));
+  }
+  // if active tab no longer exists, fall back to All
+  if (activeTab !== "__all__" && !agents.has(activeTab)) {
+    activeTab = "__all__";
+    renderTabs();
+    renderFeed();
+    return;
+  }
+  tabsBar.appendChild(el("span", { class: "spacer" }));
+  const clearBtn = el("button", { class: "icon-btn", text: "clear" });
+  clearBtn.onclick = () => { allEvents.length = 0; renderTabs(); renderFeed(); };
+  tabsBar.appendChild(clearBtn);
+}
+
+function pushEventRecord(rec) {
+  recordEvent(rec);
+  // only re-render if the visible tab cares about this event
+  const visible = activeTab === "__all__" || eventInvolves(rec, activeTab);
+  if (visible) {
+    if (activeTab === "__all__") {
+      const empty = feedList.querySelector(".empty");
+      if (empty) empty.remove();
+      feedList.insertBefore(buildGlobalCard(rec), feedList.firstChild);
+      while (feedList.children.length > 200) feedList.removeChild(feedList.lastChild);
+    } else {
+      const empty = feedList.querySelector(".empty");
+      if (empty) empty.remove();
+      const b = buildChatBubble(rec, activeTab);
+      if (b) {
+        feedList.appendChild(b);
+        feedList.scrollTop = feedList.scrollHeight;
+      }
+    }
+  }
+  // counts updated regardless
+  renderTabs();
+}
+
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) +
+    "." + String(d.getMilliseconds()).padStart(3, "0");
+}
+
+function previewOf(x) {
+  if (typeof x === "string") return x;
+  if (x === null || x === undefined) return "";
+  try { return JSON.stringify(x, null, 2); } catch { return String(x); }
+}
+
+// ─── SSE handler ──────────────────────────────────────────────────────────
+
+const stats = { msg: 0, resp: 0 };
+
+function refreshStats() {
+  statAgents.textContent = String(agents.size);
+  statMsgs.textContent = String(stats.msg);
+  statResps.textContent = String(stats.resp);
+}
+
+function handle(event, data) {
+  if (event === "viewer_hello") {
+    statProject.textContent = data.project || "default";
+    setConnState(!!data.hub_connected);
+    return;
+  }
+  if (event === "viewer_hub_state") {
+    setConnState(!!data.connected);
+    if (!data._replay) {
+      const ts = data._ts;
+      pushEventRecord({
+        kind: "system",
+        ts,
+        body: data.reason ? "reason: " + data.reason : "",
+        headBuilders: () => [
+          el("span", { class: "event-time", text: fmtTime(ts) }),
+          el("span", { class: "badge", text: data.connected ? "hub ↑" : "hub ↓" }),
+        ],
+      });
+    }
+    return;
+  }
+  if (event === "snapshot") {
+    agents.clear();
+    for (const a of (data.agents || [])) agents.set(a.session_id, a);
+    topologyDirty = true;
+    renderTopology();
+    renderTabs();
+    refreshStats();
+    return;
+  }
+  if (event === "agent_joined") {
+    const a = data.agent;
+    if (a) {
+      agents.set(a.session_id, a);
+      topologyDirty = true;
+      renderTopology();
+      refreshStats();
+      if (!data._replay) {
+        const ts = data._ts;
+        pushEventRecord({
+          kind: "join",
+          ts,
+          subjectSid: a.session_id,
+          subjectName: a.name,
+          body: "",
+          headBuilders: () => [
+            el("span", { class: "event-time", text: fmtTime(ts) }),
+            el("span", { class: "event-arrow", text: "+ joined" }),
+            agentChip(a.name, a.color),
+            el("span", { class: "badge", text: a.model || "" }),
+          ],
+        });
+      } else {
+        renderTabs();
+      }
+    }
+    return;
+  }
+  if (event === "agent_left") {
+    if (data.session_id) {
+      const a = agents.get(data.session_id);
+      const aName = data.name || (a && a.name) || "?";
+      const aColor = a && a.color;
+      agents.delete(data.session_id);
+      topologyDirty = true;
+      renderTopology();
+      refreshStats();
+      if (!data._replay) {
+        const ts = data._ts;
+        pushEventRecord({
+          kind: "join",
+          ts,
+          subjectSid: data.session_id,
+          subjectName: aName,
+          body: "",
+          headBuilders: () => [
+            el("span", { class: "event-time", text: fmtTime(ts) }),
+            el("span", { class: "event-arrow", text: "− left" }),
+            agentChip(aName, aColor),
+            el("span", { class: "badge", text: data.reason || "" }),
+          ],
+        });
+      } else {
+        renderTabs();
+      }
+    }
+    return;
+  }
+  if (event === "agent_updated" || event === "agent_stale") {
+    const a = data.agent;
+    if (a && agents.has(a.session_id)) {
+      agents.set(a.session_id, { ...agents.get(a.session_id), ...a });
+      topologyDirty = true;
+      renderTopology();
+    }
+    return;
+  }
+  if (event === "message") {
+    stats.msg++;
+    refreshStats();
+    const senderSid = data.sender?.session_id;
+    const targetSid = data.target?.session_id;
+    const sender = agents.get(senderSid) || { name: data.sender?.name, color: "#888" };
+    const target = agents.get(targetSid) || { name: data.target?.name, color: "#888" };
+    if (!data._replay) {
+      animateMessage(senderSid, targetSid, data.hops || 0, colorFor(sender));
+    }
+    const ts = data._ts || data.created_at;
+    // mark in-flight
+    if (data.msg_id) {
+      const tsMs = Date.parse(ts) || Date.now();
+      inFlight.set(data.msg_id, {
+        senderSid, targetSid,
+        senderName: sender.name || "?",
+        targetName: target.name || "?",
+        color: colorFor(sender),
+        colorTo: colorFor(target),
+        hops: data.hops ?? 0,
+        prompt: typeof data.prompt === "string" ? data.prompt : previewOf(data.prompt),
+        sentAt: tsMs,
+      });
+      renderLive();
+      updateActiveLines();
+    }
+    pushEventRecord({
+      kind: "message",
+      ts,
+      msg_id: data.msg_id,
+      hops: data.hops ?? 0,
+      senderSid, targetSid,
+      senderName: sender.name, targetName: target.name,
+      body: previewOf(data.prompt),
+      headBuilders: () => [
+        el("span", { class: "event-time", text: fmtTime(ts) }),
+        el("span", { class: "event-arrow", text: "→ message" }),
+        agentChip(sender.name, sender.color),
+        el("span", { class: "event-arrow", text: "→" }),
+        agentChip(target.name, target.color),
+        el("span", { class: "badge hops", text: "hops=" + (data.hops ?? 0) }),
+        el("span", { class: "msg-id", text: shortMid(data.msg_id) }),
+      ],
+    });
+    return;
+  }
+  if (event === "response") {
+    stats.resp++;
+    refreshStats();
+    const responderSid = data.responder?.session_id;
+    const origSenderSid = data.sender?.session_id;
+    const responder = agents.get(responderSid) || { name: data.responder?.name, color: "#888" };
+    const sender = agents.get(origSenderSid) || { name: data.sender?.name, color: "#888" };
+    if (!data._replay) {
+      animateMessage(responderSid, origSenderSid, 0, data.error ? "#f85149" : colorFor(responder));
+    }
+    // settle in-flight for this msg
+    if (data.msg_id && inFlight.has(data.msg_id)) {
+      inFlight.delete(data.msg_id);
+      if (!data._replay) finishLive(data.msg_id);
+      else renderLive();
+      updateActiveLines();
+    }
+    const ts = data._ts || data.completed_at;
+    // For per-agent chat filtering: a "response" naturally involves
+    // the responder (who wrote the body) and the original sender (who awaits it).
+    // We store the responder as "senderSid" and the original sender as "targetSid"
+    // so the chat-bubble framing treats the responder's perspective as "outbound".
+    pushEventRecord({
+      kind: data.error ? "error" : "response",
+      ts,
+      msg_id: data.msg_id,
+      hops: data.hops,
+      senderSid: responderSid,
+      targetSid: origSenderSid,
+      senderName: responder.name,
+      targetName: sender.name,
+      body: data.error ? previewOf(data.error) : previewOf(data.response),
+      headBuilders: () => [
+        el("span", { class: "event-time", text: fmtTime(ts) }),
+        el("span", { class: "event-arrow", text: "← response" }),
+        agentChip(responder.name, responder.color),
+        el("span", { class: "event-arrow", text: "→" }),
+        agentChip(sender.name, sender.color),
+        data.error ? el("span", { class: "badge err", text: "error" }) : el("span", { class: "badge", text: data.status || "complete" }),
+        el("span", { class: "msg-id", text: shortMid(data.msg_id) }),
+      ],
+    });
+    return;
+  }
+  // other event types: silently ignore (e.g. hello, message_status from hub side)
+}
+
+function setConnState(on) {
+  connDot.classList.toggle("on", !!on);
+  connText.textContent = on ? "connected to hub" : "hub disconnected";
+}
+
+let es;
+function openStream() {
+  es = new EventSource("/events");
+  const events = [
+    "viewer_hello", "viewer_hub_state", "snapshot",
+    "agent_joined", "agent_left", "agent_updated", "agent_stale",
+    "message", "response",
+    "hello", "message_status",
+  ];
+  for (const ev of events) {
+    es.addEventListener(ev, (e) => {
+      let d; try { d = JSON.parse(e.data); } catch { d = e.data; }
+      handle(ev, d);
+    });
+  }
+  es.onerror = () => {
+    setConnState(false);
+    // browser auto-reconnects EventSource
+  };
+}
+
+window.addEventListener("resize", () => { topologyDirty = true; renderTopology(); });
+
+openStream();
+renderTopology();
+renderTabs();
+renderFeed();
+</script>
+</body>
+</html>

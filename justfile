@@ -83,7 +83,7 @@ ext-pi-pi:
 ext-session-replay:
     pi -e extensions/session-replay.ts -e extensions/minimal.ts
 
-# 16. Theme cycler: Ctrl+X forward, Ctrl+Q backward, /theme picker
+# 16. Theme cycler: Ctrl+Shift+X forward, Ctrl+Q backward, /theme picker
 ext-theme-cycler:
     pi -e extensions/theme-cycler.ts -e extensions/minimal.ts
 
@@ -122,14 +122,22 @@ all:
 
 # Coms: peer-to-peer, same machine messaging between Pi agents
 # Pass any pi/extension flags through, e.g.: just ext-coms --name dev --color "#72F1B8"
+[positional-arguments]
 local-coms *args:
-    pi -e extensions/coms.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts {{args}}
+    pi -e extensions/coms.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts "$@"
 
 # Start a local coms-net server (binds 127.0.0.1, OS-claimed port)
 # Auto-kills any stale process holding the pinned port first.
 coms-net-server:
     -lsof -ti :${PI_COMS_NET_PORT:-52965} | xargs -r kill -TERM 2>/dev/null
     bun scripts/coms-net-server.ts
+
+# Browser visualizer for the coms-net hub (read-only observer SSE → http://127.0.0.1:53999)
+# Reads ~/.pi/coms-net/projects/<project>/server.{json,secret.json}; needs the hub running.
+[positional-arguments]
+coms-net-viewer *args:
+    -lsof -ti :${PI_COMS_NET_VIEWER_PORT:-53999} | xargs -r kill -TERM 2>/dev/null
+    bun scripts/coms-net-viewer.ts "$@"
 
 # Start a LAN-visible coms-net server (binds 0.0.0.0, requires PI_COMS_NET_AUTH_TOKEN)
 # Auto-kills any stale process holding the pinned port first.
@@ -139,21 +147,31 @@ coms-net-server-lan:
 
 # Pi with networked coms client (auto-discovers local server.json)
 # Pass any flags through, e.g.: just ext-coms-net --name dev --server-url http://… --auth-token …
+[positional-arguments]
 coms *args:
-    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts {{args}}
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts "$@"
 
 # coms-net with gpt-5.5 (extra args still pass through, e.g. --name dev)
+[positional-arguments]
 coms1 *args:
-    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --provider openai --model gpt-5.5 {{args}}
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --provider openai-codex --model gpt-5.5 "$@"
 
 # coms-net with claude-opus-4-7
+[positional-arguments]
 coms2 *args:
-    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --model claude-opus-4-7 {{args}}
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --model claude-opus-4-7 "$@"
 
 # coms-net with deepseek/deepseek-v4-pro
+[positional-arguments]
 coms3 *args:
-    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --model deepseek/deepseek-v4-pro {{args}}
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --model deepseek/deepseek-v4-pro "$@"
 
 # coms-net with z-ai/glm-5.1
+[positional-arguments]
 coms4 *args:
-    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --model z-ai/glm-5.1 {{args}}
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --provider zai --model glm-5.1 "$@"
+
+# coms-net with MiniMax-M2.7
+[positional-arguments]
+coms5 *args:
+    pi -e extensions/coms-net.ts -e extensions/minimal.ts -e extensions/theme-cycler.ts --provider minimax-cn --model MiniMax-M2.7 "$@"
